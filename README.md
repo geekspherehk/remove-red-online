@@ -21,14 +21,14 @@ A computer vision tool that detects and removes red squiggly underlines from Wor
 sudo apt-get install -y python3-opencv python3-pil
 
 # Clone the repo
-git clone git@github.com:avadesian/remove-red-underline.git
-cd remove-red-underline
+git clone git@github.com:geekspherehk/remove-red-online.git
+cd remove-red-online
 ```
 
 Or if you use [Hermes Agent](https://hermes-agent.nousresearch.com):
 
 ```bash
-hermes skill install https://github.com/avadesian/remove-red-underline
+hermes skill install https://github.com/geekspherehk/remove-red-online
 ```
 
 ## 🚀 Usage
@@ -61,7 +61,7 @@ python3 scripts/remove_red_wave.py input.png output.png --debug
 1. **HSV Color Detection** — Red underlines are detected in HSV color space (H≈0, S≈255, V≈255)
 2. **Connected Component Analysis** — All red regions are grouped and analyzed
 3. **Compactness Filtering** — Squiggly underlines have very high compactness (perimeter²/area > 35) due to their zigzag shape, while intentional red text/stamps have low compactness (< 35)
-4. **White Fill** — Removed areas are filled with white (works best on white document backgrounds)
+4. **Inpaint Fill** — Removed areas are filled using OpenCV's Telea inpainting algorithm, which naturally blends with the surrounding background (works with dark, light, or colored backgrounds)
 
 ### Why compactness?
 
@@ -83,10 +83,8 @@ Tested with both synthetic and real Word screenshots:
 
 ## 🔧 Limitations
 
-- Best results on white/light backgrounds
-- Heavily compressed JPEGs may spread red pixels (adaptive threshold built in)
 - Very short underlines (< 5px) may have low compactness — increase `--strength`
-- Non-white backgrounds may show fill marks (future: inpaint-based fill)
+- Heavily compressed JPEGs may spread red pixels (adaptive threshold built in)
 
 ## 📄 License
 

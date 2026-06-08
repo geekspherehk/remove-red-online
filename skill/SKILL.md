@@ -55,7 +55,6 @@ sudo apt-get install -y python3-opencv python3-pil
 
 ## 已知局限
 
-- 如果图片有非白色的复杂背景，白色填充可能留下痕迹（后续可改进用 inpaint）
 - 极少数情况下紧凑度低于 35 的短波浪段可能漏检（增大 `--strength` 解决）
 - 对 JPEG 压缩严重的图片，红色扩散可能导致较大面积被检测，已内置动态面积阈值
 

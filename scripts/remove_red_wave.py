@@ -19,7 +19,7 @@ remove_red_wave.py — 去除 Word 截图中红色波浪线（语法/拼写检�
   1. 转 HSV 色彩空间检测红色区域
   2. 连通组件分析 + 紧凑度计算（perimeter²/area）
   3. 紧凑度 > 35 的锯齿形红色结构 → 波浪线，其余保留
-  4. 用白色填充被擦除区域
+  4. 用 inpaint（Telea 算法）基于周围像素自然修补
 """
 
 import sys
@@ -85,27 +85,37 @@ def remove_red_wave(img, strength=1.0, debug=False):
     filtered_mask = np.zeros_like(red_mask)
     
     # 面积阈值：根据图片尺寸动态调整
+    # 波浪线的面积与图片分辨率相关
     img_area = h * w
-    max_area = max(int(400 * strength), int(img_area * 0.002))
+    max_area = max(int(400 * strength), int(img_area * 0.002))  # 至少占总面积0.2%
     min_area = 1
     
     for i in range(1, num_labels):
         area = stats[i, cv2.CC_STAT_AREA]
+        x, y, bw, bh = (stats[i, j] for j in range(4))
         
         is_wave = False
         
         if min_area <= area <= max_area:
-            # 关键区分：紧凑度 (perimeter²/area)
-            # 波浪线是锯齿结构 → 紧凑度极高 (> 35)
-            # 文字/印章 → 紧凑度低 (< 35)
+            # 关键区分特征：计算"紧凑度"(perimeter²/area)
+            # 波浪线是细长/锯齿结构 → 紧凑度低（周长远大于面积）
+            # 方块/实心文字 → 紧凑度高
+            # 用轮廓周长估算
             component_mask = (labels == i).astype(np.uint8) * 255
             contours, _ = cv2.findContours(component_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             if contours:
                 perimeter = cv2.arcLength(contours[0], closed=True)
                 compactness = (perimeter * perimeter) / area if area > 0 else 0
                 
+                # 波浪线是锯齿结构 → 紧凑度极高 (> 35)
+                # 红色文字字母 → 紧凑度中等 (< 35)
+                # 红色方块/印章 → 紧凑度低 (~ 16-20)
                 if compactness > 35:
                     is_wave = True
+                
+                # 极小噪点排除
+                if area < min_area:
+                    is_wave = False
         
         if is_wave:
             filtered_mask[labels == i] = 255
@@ -117,10 +127,14 @@ def remove_red_wave(img, strength=1.0, debug=False):
         cv2.imwrite("debug_03_highlight.png", highlight)
     
     # ============================================================
-    # 4. 白色填充修补
+    # 4. 修补：用周围相邻像素填充（inpaint / 取周围均值）
     # ============================================================
     result = img.copy()
-    result[filtered_mask == 255] = [255, 255, 255]
+    # 先膨胀一下mask，保证覆盖到波浪线边界
+    kernel = np.ones((3, 3), np.uint8)
+    inpaint_mask = cv2.dilate(filtered_mask, kernel, iterations=1)
+    # 用Telea算法基于周围像素自然修复
+    result = cv2.inpaint(result, inpaint_mask, inpaintRadius=3, flags=cv2.INPAINT_TELEA)
     
     if debug:
         cv2.imwrite("debug_04_result.png", result)
@@ -143,7 +157,9 @@ def main():
     
     args = parser.parse_args()
     
+    # ---- 判断是单文件还是批量模式 ----
     if os.path.isdir(args.input):
+        # 批量模式
         os.makedirs(args.output, exist_ok=True)
         extensions = ('.png', '.jpg', '.jpeg', '.bmp', '.tiff', '.webp')
         files = sorted([
@@ -169,6 +185,7 @@ def main():
         print("批量处理完成！")
     
     else:
+        # 单文件模式
         if not os.path.exists(args.input):
             print(f"错误: 找不到输入文件 '{args.input}'")
             sys.exit(1)
